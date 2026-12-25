@@ -1,6 +1,6 @@
 /* Waypoint app, part 1: core, storage, Today, check-in, session player, timers, cardio, Train. */
 'use strict';
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -155,7 +155,7 @@ function banners() {
   if (S.updateReady) h += `<div class="banner">A new version of Waypoint is ready.<button data-act="update">Reload</button></div>`;
   const last = S.lastBackup ? diffDays(dayKey(new Date(S.lastBackup)), todayKey()) : null;
   const hasData = S.sessions.length + S.food.length + Object.keys(S.days).length > 5;
-  if (hasData && (last === null || last > 14)) h += `<div class="banner">${last === null ? 'No backup yet.' : `Last backup ${last} days ago.`} Your data lives only on this phone.<button data-act="backup">Back up</button></div>`;
+  if (hasData && (last === null || last > 14)) h += `<div class="banner">${last === null ? 'No backup yet.' : `Last backup ${last} days ago.`} Turn on Google Drive backup in Settings, or save a file now.<button data-act="backup">Back up</button></div>`;
   const sug = levelSuggestion(); if (sug) h += `<div class="banner">${esc(sug.text)}<button data-act="level" data-to="${sug.to}">${sug.to > S.profile.backLevel ? 'Level up' : 'Step back'}</button></div>`;
   const lastA = S.assess.map((a) => a.date).sort().pop();
   if (S.profile.startDate && (!lastA ? diffDays(S.profile.startDate, todayKey()) >= 3 : diffDays(lastA, todayKey()) >= 28)) h += `<div class="banner">${lastA ? 'Four weeks since your last check of' : 'Record a baseline for'} strength, mobility and balance.<button data-act="assess">Start</button></div>`;

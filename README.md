@@ -91,11 +91,11 @@ Use the Home Screen app, not a Safari tab: WebKit exempts Home Screen web apps f
 ### GitHub Pages hosting
 
 1. Create a public repository named `waypoint`.
-2. Upload every file in this folder: `index.html`, `figure.js`, `data.js`, `engine.js`, `app.js`, `app2.js`, `app3.js`, `sw.js`, `manifest.webmanifest`, `jszip.min.js`, `zxing.min.js` and the `icons` folder.
+2. Upload every file in this folder: `index.html`, `figure.js`, `data.js`, `engine.js`, `app.js`, `app2.js`, `app3.js`, `drivebackup.js`, `sw.js`, `manifest.webmanifest`, `jszip.min.js`, `zxing.min.js` and the `icons` folder.
 3. Settings > Pages > Deploy from branch `main`, folder `/ (root)`.
 4. The app is served at `https://<username>.github.io/waypoint/`.
 
-The code is public; your data never leaves the phone.
+The code is public; your data stays on the phone unless you turn on Google Drive backup.
 
 ## Apple Health sync, and Strava through Health (version 1.3.0, 2026-10-01)
 
@@ -132,6 +132,18 @@ It imports the last 12 months of workouts (run, walk, hike, row, strength, yoga 
 ## Keeping data safe
 
 The data exists only on the phone. Deleting the Home Screen icon deletes it. Back up from Settings > Back up now > Save to Files, into iCloud Drive or Google Drive.
+
+## Google Drive backup (version 1.8.0, 2026-12-25)
+
+Settings > Data > Google Drive backup. Code in `drivebackup.js`, a shared module meant to be identical in every web app Claude builds for Hilary; `driveOptions()` in `app3.js` is the only Waypoint-specific part.
+
+- Off until a connection code is pasted in. **The code is a secret: never commit it.** It is stored only in the app on the phone and, like the Anthropic key, left out of every backup.
+- When Waypoint is open (launch, return to foreground, every 10 minutes) and something has changed, it sends the full backup to a private Google Apps Script, which saves a dated copy in the Drive folder "Web App Backups". The newest 30 are kept; older ones go to Drive's trash.
+- The script reports a checksum, and Waypoint counts a backup only if it matches. An empty install never sends one.
+- The same screen lists every web app and its last backup, from the `APPS` list in the script. Add each new app to that list before it is installed.
+- The Welcome screen can restore from Drive or from a backup file, so a new phone does not have to build a plan first.
+
+Tested in headless Chromium against the real script code with stand-ins for Google's services: 19 checks. Not yet tested on a physical iPhone or against live Google Drive.
 
 ## Updating the app
 

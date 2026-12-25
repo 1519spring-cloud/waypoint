@@ -662,7 +662,10 @@ function readProfileForm(el, p) {
 function openOnboarding() {
   const p = { ...DEFAULT_PROFILE };
   const el = sheet(`<header><span style="min-width:64px"></span><div class="ttl">Welcome to Waypoint</div><span style="min-width:64px"></span></header>
-    <div class="scroll"><p>Waypoint coaches strength, mobility, cardio and eating with one rule above the rest: protect the back, hips, knees and shoulders while you get fitter and leaner. Everything stays on this phone.</p>
+    <div class="scroll"><p>Waypoint coaches strength, mobility, cardio and eating with one rule above the rest: protect the back, hips, knees and shoulders while you get fitter and leaner. Your data stays on this phone unless you turn on Google Drive backup.</p>
+    <div class="card"><h3>Moving from another phone?</h3><p class="small" style="margin:0 0 10px">Restore first and skip the questions below.</p>
+      <button class="btn block" data-a="drive">Restore from Google Drive</button>
+      <label class="f" style="margin-top:12px">Or pick a Waypoint backup file</label><input type="file" accept=".json,application/json" id="ors" class="field"></div>
     <div class="card">${profileForm(p)}</div>
     <div class="card"><h3>Your back right now</h3>${[1, 2, 3, 4].map((n) => `<label class="row small" style="padding:6px 0;align-items:flex-start"><input type="radio" name="lvl" value="${n}" ${n === 3 ? 'checked' : ''}><span><b>${esc(BACK_LEVELS[n].name)}</b><br><span class="muted">${esc(BACK_LEVELS[n].desc)}</span></span></label>`).join('')}
       <p class="muted tiny">"Mostly fine with occasional twinges" usually fits Level 3. If you are already running pain-free, choose Level 4.</p></div>
@@ -671,7 +674,10 @@ function openOnboarding() {
     <p class="muted tiny">Waypoint is fitness education, not medical advice. If back pain spreads down a leg, or you notice numbness, weakness, or bladder or bowel changes, stop and see a doctor.</p>
     <button class="btn block" data-a="go">Build my plan</button></div>`);
   $('#modes', el).addEventListener('click', (ev) => { const b = ev.target.closest('[data-m]'); if (b) b.classList.toggle('on'); });
+  const restored = () => { if (S.profile) { el.remove(); render(); } };
+  $('#ors', el).addEventListener('change', async (ev) => { if (ev.target.files[0]) { await restoreBackup(ev.target.files[0]); ev.target.value = ''; restored(); } });
   el.addEventListener('click', async (ev) => {
+    if (ev.target.closest('[data-a="drive"]')) return void DRIVEBACKUP.openSheet({ restoreOnly: true, onRestored: restored });
     if (!ev.target.closest('[data-a="go"]')) return;
     readProfileForm(el, p);
     if (!p.birthYear || !p.startWeight) return toast('Birth year and current weight are needed for the targets');
@@ -727,11 +733,12 @@ async function openSettings() {
       <div class="sect">Data</div><div class="card list">
         <label><div class="grow">Import from Apple Health<div class="sub">${S.lastImport ? `Last: ${esc(fmtShort(dayKey(new Date(S.lastImport.at))))}. ${esc(S.lastImport.summary.replace(/^Imported /, '').replace(/ \(last 12 months\)\.$/, ''))}` : 'export.zip or export.xml from the Health app export'}</div></div><input type="file" accept=".xml,text/xml,application/xml,.zip" id="hk" style="width:120px"></label>
         <label><div class="grow">Import weight history (CSV)<div class="sub">${S.lastWImport ? `Last: ${esc(fmtShort(dayKey(new Date(S.lastWImport.at))))}. ${esc(S.lastWImport.summary)}` : 'a file with date and weight columns, such as a MyFitnessPal history'}</div></div><input type="file" accept=".csv,text/csv,text/plain" id="wi" style="width:120px"></label>
+        <button data-a="drive"><div class="grow">Google Drive backup<div class="sub">${esc(await DRIVEBACKUP.label())}</div></div>${ic('chev')}</button>
         <button data-a="backup"><div class="grow">Back up now<div class="sub">${S.lastBackup ? `last: ${fmtShort(dayKey(new Date(S.lastBackup)))}` : 'never'}</div></div>${ic('share')}</button>
         <label><div class="grow">Restore from a backup</div><input type="file" accept=".json,application/json" id="rs" style="width:120px"></label>
         <button data-a="csv"><div class="grow">Export spreadsheets (CSV)</div>${ic('share')}</button>
         <button data-a="erase" style="color:var(--danger)"><div class="grow">Erase everything</div></button></div>
-      <p class="note muted tiny">Waypoint ${APP_VERSION}. Data is stored only on this device. Fitness education, not medical advice.</p>
+      <p class="note muted tiny">Waypoint ${APP_VERSION}. Data is stored on this device, plus your Google Drive if Drive backup is connected. Fitness education, not medical advice.</p>
     </div>`);
   el.addEventListener('change', async (ev) => {
     if (ev.target.id === 'hk' && ev.target.files[0]) { importHealth(ev.target.files[0]); ev.target.value = ''; }
@@ -753,6 +760,7 @@ async function openSettings() {
       case 'level': openLevelPick(); break;
       case 'sync': WSYNC.openSettingsSheet(); break;
       case 'photokey': PHOTO.openKeySheet(); break;
+      case 'drive': el.remove(); DRIVEBACKUP.openSheet(); break;
       case 'recipes': openRecipes(); break;
       case 'backup': doBackup(); break;
       case 'csv': doCSV(); break;
@@ -891,6 +899,7 @@ async function importWeights(file) {
 }
 
 /* ================= BACKUP / RESTORE / CSV ================= */
+const SECRET_META = ['anthropicKey', 'driveBackup'];
 function offerFile(blob, name, detail, onSaved) {
   const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
@@ -910,21 +919,39 @@ function offerFile(blob, name, detail, onSaved) {
 async function buildBackup() {
   const data = { app: 'Waypoint', version: APP_VERSION, exported: new Date().toISOString() };
   for (const s of STORES) data[s] = await DB.all(s);
-  data.meta = data.meta.filter((m) => m.key !== 'anthropicKey'); // the API key never leaves the phone
+  data.meta = data.meta.filter((m) => !SECRET_META.includes(m.key)); // keys never leave the phone
   return new Blob([JSON.stringify(data)], { type: 'application/json' });
 }
+// Drive backup (drivebackup.js). Bookkeeping that changes on every open is left out of the change check.
+const QUIET_META = ['lastBackup', 'gist'];
+const driveOptions = () => ({
+  app: 'Waypoint', version: APP_VERSION,
+  get: (def) => DB.meta('driveBackup', def), set: (v) => DB.setMeta('driveBackup', v),
+  build: async () => {
+    const text = await (await buildBackup()).text(); const d = JSON.parse(text);
+    const stable = JSON.stringify({ ...d, exported: 0, version: 0, meta: d.meta.filter((m) => !QUIET_META.includes(m.key)) });
+    return { text, stable, empty: !d.meta.some((m) => m.key === 'profile'), summary: `${d.sessions.length} sessions, ${d.food.length} food entries, ${d.days.length} days` };
+  },
+  restore: applyBackup,
+  onBackup: async (at) => { S.lastBackup = at; await DB.setMeta('lastBackup', at); if (S.view === 'today' && !document.querySelector('.sheet') && !main().contains(document.activeElement)) render(); },
+});
 async function doBackup() {
   const blob = await buildBackup();
   offerFile(blob, `Waypoint-backup-${todayKey()}.json`, `${S.sessions.length} sessions, ${S.food.length} food entries, ${Object.keys(S.days).length} days`, async () => { S.lastBackup = new Date().toISOString(); await DB.setMeta('lastBackup', S.lastBackup); render(); });
 }
+async function applyBackup(text) {
+  const data = JSON.parse(text);
+  if (data.app !== 'Waypoint') throw new Error('That is not a Waypoint backup');
+  if (Array.isArray(data.meta)) data.meta = data.meta.filter((m) => !SECRET_META.includes(m.key));
+  for (const s of STORES) if (Array.isArray(data[s]) && data[s].length) await DB.putMany(s, data[s]);
+  await loadAll(); if (S.profile) render(); toast('Backup restored');
+}
 async function restoreBackup(file) {
   try {
-    const data = JSON.parse(await file.text());
+    const text = await file.text(); const data = JSON.parse(text);
     if (data.app !== 'Waypoint') return toast('That is not a Waypoint backup');
     if (!confirm(`Restore the backup from ${new Date(data.exported).toLocaleDateString()}? Records in it are merged with what is on this phone; matching records are replaced.`)) return;
-    if (Array.isArray(data.meta)) data.meta = data.meta.filter((m) => m.key !== 'anthropicKey');
-    for (const s of STORES) if (Array.isArray(data[s]) && data[s].length) await DB.putMany(s, data[s]);
-    await loadAll(); render(); toast('Backup restored');
+    await applyBackup(text);
   } catch (e) { toast('Restore failed: ' + e.message, 5000); }
 }
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -1006,6 +1033,7 @@ function registerSW() {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if (!S.profile) { setTitle('Waypoint'); openOnboarding(); } else render();
     if (typeof WSYNC !== 'undefined') WSYNC.boot().catch(() => {});
+    DRIVEBACKUP.boot(driveOptions());
   } catch (err) {
     document.body.innerHTML = `<div class="empty"><h2>Waypoint could not open its storage</h2><p>${esc(err.message)}</p><p>If this is a Private Browsing tab, open Waypoint in a normal tab or from the Home Screen.</p></div>`;
   }
