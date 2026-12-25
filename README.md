@@ -143,7 +143,7 @@ Settings > Data > Google Drive backup. Code in `drivebackup.js`, a shared module
 - The same screen lists every web app and its last backup, from the `APPS` list in the script. Add each new app to that list before it is installed.
 - The Welcome screen can restore from Drive or from a backup file, so a new phone does not have to build a plan first.
 
-Tested in headless Chromium against the real script code with stand-ins for Google's services: 19 checks. Not yet tested on a physical iPhone or against live Google Drive.
+Tested in headless Chromium against the real script code with stand-ins for Google's services: 19 checks. First live backup from Hilary's iPhone reached Drive and read back intact on 2026-12-25. Restore on a physical iPhone is not yet tested. 1.8.1 updates the shared module only.
 
 ## Updating the app
 
